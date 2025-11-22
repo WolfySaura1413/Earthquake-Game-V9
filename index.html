@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Lisbon 1755 Game</title>
+<style>
+  body { margin: 0; overflow: hidden; }
+  canvas { background: #000; display: block; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas" width="900" height="500"></canvas>
+<script>
+/* ==========================================
+   LISBON 1755 — UPDATED GAME SEQUENCE
+   ========================================== */
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+let keys = {}; document.addEventListener("keydown",e=>keys[e.code]=true);
+document.addEventListener("keyup",e=>keys[e.code]=false);
+
+/* =============================
+   BASE PLAYER
+============================= */
+const player = { x:100,y:380,w:40,h:60,dx:0,dy:0, speed:3, jumpPower:10, onGround:false };
+
+/* =============================
+   GAME STATE MACHINE
+============================= */
+let state = "CHURCH_ESCAPE"; // initial church escape state
+let timer = 0;
+
+/* =============================
+   SCENE FLAGS
+============================= */
+let plazaNPCs = [
+  {x:300,y:370,text:"Did you see? The river has pulled back!"},
+  {x:550,y:370,text:"The Tejo's sands... I've never seen them exposed like this."},
+  {x:800,y:370,text:"Something feels wrong. The waters look unnatural..."}
+];
+
+/* =============================
+   TSUNAMI MINI-GAME
+============================= */
+let tsunami = {
+  waveX: -300,
+  obstacles: [],
+  speed: 6
+};
+
+function spawnObstacle(){
+  tsunami.obstacles.push({ x: 900, y: 420, w:40, h:40 });
+}
+
+/* =============================
+   DRAW FUNCTIONS
+============================= */
+function drawPlayer(){ ctx.fillStyle="white"; ctx.fillRect(player.x,player.y,player.w,player.h); }
+function drawNPC(npc){ ctx.fillStyle="yellow"; ctx.fillRect(npc.x,npc.y,40,60); }
+
+function drawPlaza(){
+  ctx.fillStyle="#c2b280"; ctx.fillRect(0,450,900,50); // ground
+  ctx.fillStyle="#444"; ctx.fillRect(0,300,900,150); // plaza stones
+  ctx.fillStyle="#554d36"; ctx.fillRect(0,280,900,20); // waterline shadow
+  ctx.fillStyle="#9d8b63"; ctx.fillRect(0,260,900,20); // murky exposed sands of the Tejo
+}
+
+function drawTsunami(){
+  ctx.fillStyle="blue";
+  ctx.fillRect(tsunami.waveX, 0, 400, 500);
+  ctx.fillStyle="gray";
+  tsunami.obstacles.forEach(o=>ctx.fillRect(o.x,o.y,o.w,o.h));
+}
+
+/* =============================
+   LOGIC FUNCTIONS
+============================= */
+function updatePlayer(){
+  player.dx = 0;
+  if(keys["ArrowLeft"]) player.dx = -player.speed;
+  if(keys["ArrowRight"]) player.dx = player.speed;
+  if(keys["Space"] && player.onGround){ player.dy = -player.jumpPower; player.onGround=false; }
+
+  player.dy += 0.5; // gravity
+  player.x += player.dx;
+  player.y += player.dy;
+  if(player.y > 380){ player.y = 380; player.dy = 0; player.onGround=true; }
+}
+
+/* =============================
+   SCENE — CHURCH ESCAPE
+============================= */
+function sceneChurchEscape(){
+  ctx.fillStyle="#442222"; ctx.fillRect(0,0,900,500);
+  ctx.fillStyle="white";
+  ctx.fillText("Escaping church... Run!", 350, 50);
+
+  updatePlayer();
+  drawPlayer();
+
+  if(player.x > 850){
+    // transition to streets
+    state = "STREETS_RUN";
+    player.x = 50;
+  }
+}
+
+/* =============================
+   SCENE — RUN THROUGH STREETS
+============================= */
+function sceneStreets(){
+  ctx.fillStyle="#553322"; ctx.fillRect(0,0,900,500);
+  ctx.fillStyle="#888"; ctx.fillRect(0,450,900,50);
+  ctx.fillStyle="white";
+  ctx.fillText("Lisbon streets — follow the escaping crowds!", 250, 40);
+
+  updatePlayer(); drawPlayer();
+
+  if(player.x > 850){
+    state="PRAÇA";
+    timer = 0;
+    player.x = 100;
+  }
+}
+
+/* =============================
+   SCENE — PRAÇA DO COMÉRCIO
+============================= */
+function scenePraca(){
+  drawPlaza();
+  drawPlayer();
+  updatePlayer();
+
+  // NPCs
+  plazaNPCs.forEach(n=>{
+    drawNPC(n);
+    if(Math.abs(player.x - n.x) < 50){
+      ctx.fillStyle="white";
+      ctx.fillText(n.text, n.x - 50, n.y - 20);
+    }
+  });
+
+  timer += 1/60;
+  if(timer > 50){
+    state = "CUTSCENE_TSUNAMI";
+    timer=0;
+  }
+}
+
+/* =============================
+   CUTSCENE — TEJO RISING
+============================= */
+function sceneCutscene(){
+  drawPlaza();
+  ctx.fillStyle="white";
+  ctx.font = "24px Arial";
+  ctx.fillText("Look! The waters of the Rio Tejo are rising!", 150, 200);
+
+  timer += 1/60;
+  if(timer > 4){
+    state = "TSUNAMI";
+    tsunami.waveX = -300;
+    tsunami.obstacles = [];
+    timer = 0;
+  }
+}
+
+/* =============================
+   MINI-GAME — TSUNAMI RUNNER
+============================= */
+function sceneTsunami(){
+  ctx.fillStyle="#bbb"; ctx.fillRect(0,0,900,500);
+  ctx.fillStyle="#888"; ctx.fillRect(0,450,900,50);
+
+  // wave
+  tsunami.waveX += 2;
+  drawTsunami();
+
+  // obstacles
+  if(Math.random() < 0.02) spawnObstacle();
+  tsunami.obstacles.forEach(o=>{
+    o.x -= tsunami.speed;
+    if(player.x < o.x+o.w && player.x+player.w > o.x && player.y < o.y+o.h && player.y+player.h > o.y){
+      state = "GAME_OVER";
+    }
+  });
+
+  updatePlayer(); drawPlayer();
+
+  // if wave reaches player
+  if(tsunami.waveX + 400 > player.x){
+    state = "GAME_OVER";
+  }
+}
+
+/* =============================
+   GAME OVER
+============================= */
+function sceneGameOver(){
+  ctx.fillStyle="black"; ctx.fillRect(0,0,900,500);
+  ctx.fillStyle="white"; ctx.fillText("GAME OVER — The Tsunami Caught You", 300, 250);
+}
+
+/* =============================
+   MAIN LOOP
+============================= */
+function gameLoop(){
+  ctx.clearRect(0,0,900,500);
+
+  if(state==="CHURCH_ESCAPE") sceneChurchEscape();
+  else if(state==="STREETS_RUN") sceneStreets();
+  else if(state==="PRAÇA") scenePraca();
+  else if(state==="CUTSCENE_TSUNAMI") sceneCutscene();
+  else if(state==="TSUNAMI") sceneTsunami();
+  else if(state==="GAME_OVER") sceneGameOver();
+
+  requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+</body>
+</html>
